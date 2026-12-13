@@ -1,0 +1,249 @@
+// DueFlow data model.
+// User.id is the Supabase Auth user id. Prisma does not create or manage
+// authentication users in auth.users.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum InvoiceStatus {
+  DRAFT
+  PENDING
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  DISPUTED
+  CANCELLED
+}
+
+enum ReminderStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  SCHEDULED
+  PAUSED
+  SENT
+  FAILED
+  CANCELLED
+}
+
+enum PaymentVerificationStatus {
+  PENDING
+  VERIFIED
+  FAILED
+}
+
+enum PaymentPromiseStatus {
+  OPEN
+  FULFILLED
+  MISSED
+  CANCELLED
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  REJECTED
+}
+
+model User {
+  id        String   @id @db.Uuid
+  email     String   @unique
+  fullName  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  business Business?
+}
+
+model Business {
+  id           String   @id @default(uuid()) @db.Uuid
+  ownerId      String   @unique @db.Uuid
+  businessName String
+  email        String
+  phone        String?
+  address      String?
+  logoUrl      String?
+  currency     String   @default("INR") @db.VarChar(3)
+  timezone     String   @default("Asia/Kolkata")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  owner      User       @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  customers  Customer[]
+  invoices   Invoice[]
+  activities Activity[]
+}
+
+model Customer {
+  id          String   @id @default(uuid()) @db.Uuid
+  businessId  String   @db.Uuid
+  name        String
+  email       String?
+  phone       String?
+  companyName String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  invoices Invoice[]
+
+  @@unique([businessId, email])
+  @@index([businessId])
+}
+
+model Invoice {
+  id            String        @id @default(uuid()) @db.Uuid
+  businessId    String        @db.Uuid
+  customerId    String        @db.Uuid
+  invoiceNumber String
+  description   String?
+  amount        Decimal       @db.Decimal(12, 2)
+  amountPaid    Decimal       @default(0) @db.Decimal(12, 2)
+  currency      String        @default("INR") @db.VarChar(3)
+  issueDate     DateTime      @db.Date
+  dueDate       DateTime      @db.Date
+  paymentUrl    String?
+  publicToken   String?       @unique
+  status        InvoiceStatus @default(DRAFT)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  business         Business          @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  customer         Customer          @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  reminderSequence ReminderSequence?
+  reminders        Reminder[]
+  payments         Payment[]
+  paymentPromises  PaymentPromise[]
+  disputes         Dispute[]
+  activities       Activity[]
+
+  @@unique([businessId, invoiceNumber])
+  @@index([businessId])
+  @@index([businessId, status])
+  @@index([businessId, dueDate])
+  @@index([customerId])
+  @@index([dueDate])
+  @@index([status])
+}
+
+model ReminderSequence {
+  id               String   @id @default(uuid()) @db.Uuid
+  invoiceId        String   @unique @db.Uuid
+  isActive         Boolean  @default(false)
+  requiresApproval Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  invoice   Invoice    @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  reminders Reminder[]
+}
+
+model Reminder {
+  id                  String         @id @default(uuid()) @db.Uuid
+  sequenceId          String         @db.Uuid
+  invoiceId           String         @db.Uuid
+  stage               Int
+  subject             String
+  message             String         @db.Text
+  scheduledAt         DateTime
+  approvedAt          DateTime?
+  pausedAt            DateTime?
+  sentAt              DateTime?
+  providerMessageId   String?
+  deliveryStatus      String?
+  retryCount          Int            @default(0)
+  nextRetryAt         DateTime?
+  lastAttemptAt       DateTime?
+  failureReason       String?
+  processingStartedAt DateTime?
+  status              ReminderStatus @default(DRAFT)
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  sequence ReminderSequence @relation(fields: [sequenceId], references: [id], onDelete: Cascade)
+  invoice  Invoice          @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@unique([sequenceId, stage])
+  @@index([sequenceId])
+  @@index([invoiceId])
+  @@index([scheduledAt])
+  @@index([status])
+  @@index([status, scheduledAt])
+  @@index([status, nextRetryAt])
+}
+
+model Payment {
+  id                   String                    @id @default(uuid()) @db.Uuid
+  invoiceId            String                    @db.Uuid
+  amount               Decimal                   @db.Decimal(12, 2)
+  paymentMethod        String
+  transactionReference String?
+  paymentDate          DateTime
+  verificationStatus   PaymentVerificationStatus @default(PENDING)
+  createdAt            DateTime                  @default(now())
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@unique([invoiceId, transactionReference])
+  @@index([invoiceId])
+  @@index([paymentDate])
+  @@index([verificationStatus])
+}
+
+model PaymentPromise {
+  id           String               @id @default(uuid()) @db.Uuid
+  invoiceId    String               @db.Uuid
+  promisedDate DateTime             @db.Date
+  customerNote String?
+  status       PaymentPromiseStatus @default(OPEN)
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@index([invoiceId])
+  @@index([status])
+  @@index([promisedDate])
+}
+
+model Dispute {
+  id             String        @id @default(uuid()) @db.Uuid
+  invoiceId      String        @db.Uuid
+  reason         String
+  description    String        @db.Text
+  status         DisputeStatus @default(OPEN)
+  resolutionNote String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@index([invoiceId])
+  @@index([status])
+}
+
+model Activity {
+  id           String   @id @default(uuid()) @db.Uuid
+  businessId   String   @db.Uuid
+  invoiceId    String?  @db.Uuid
+  activityType String
+  description  String
+  metadata     Json?
+  createdAt    DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  invoice  Invoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@index([businessId])
+  @@index([businessId, createdAt])
+  @@index([invoiceId])
+  @@index([activityType])
+}
