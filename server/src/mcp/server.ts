@@ -1,11 +1,16 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { AppError } from '../lib/errors.js'
 import type { McpBusiness } from './auth.js'
 import {
+  createInvoiceBatchInputSchema,
   createInvoiceBatchSchema,
   listInvoicesSchema,
   overdueSummarySchema,
 } from './schemas/invoice.schema.js'
-import { updateReminderSequenceSchema } from './schemas/reminder.schema.js'
+import {
+  updateReminderSequenceInputSchema,
+  updateReminderSequenceSchema,
+} from './schemas/reminder.schema.js'
 import { invoiceActivitySchema } from './schemas/activity.schema.js'
 import { createInvoiceBatch } from './tools/create-invoice-batch.js'
 import { listBusinessInvoices } from './tools/list-invoices.js'
@@ -26,11 +31,20 @@ export function createDueFlowMcpServer(business: McpBusiness): McpServer {
       title: 'Create invoices',
       description:
         'Creates invoices for the authenticated business. Matches customers by email, creates a customer when needed, and can store a draft reminder. Does not send email.',
-      inputSchema: createInvoiceBatchSchema,
+      inputSchema: createInvoiceBatchInputSchema,
     },
     async (args) => {
       try {
-        return await createInvoiceBatch(business, args)
+        const parsed = createInvoiceBatchSchema.safeParse(args)
+        if (!parsed.success) {
+          throw new AppError(
+            400,
+            parsed.error.issues[0]?.message ?? 'Invalid invoice batch input.',
+            'VALIDATION_ERROR',
+            parsed.error.issues,
+          )
+        }
+        return await createInvoiceBatch(business, parsed.data)
       } catch (error) {
         return toolFailure(error)
       }
@@ -79,11 +93,20 @@ export function createDueFlowMcpServer(business: McpBusiness): McpServer {
       title: 'Update reminder sequence',
       description:
         'Edits unsent reminder stages for an invoice owned by the authenticated business. New reminders stay in draft. Claude cannot activate or send reminders.',
-      inputSchema: updateReminderSequenceSchema,
+      inputSchema: updateReminderSequenceInputSchema,
     },
     async (args) => {
       try {
-        return await updateReminderSequence(business, args)
+        const parsed = updateReminderSequenceSchema.safeParse(args)
+        if (!parsed.success) {
+          throw new AppError(
+            400,
+            parsed.error.issues[0]?.message ?? 'Invalid reminder sequence input.',
+            'VALIDATION_ERROR',
+            parsed.error.issues,
+          )
+        }
+        return await updateReminderSequence(business, parsed.data)
       } catch (error) {
         return toolFailure(error)
       }

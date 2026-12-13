@@ -34,6 +34,7 @@ async function resolveCustomer(
   businessId: string,
   name: string,
   email: string,
+  companyName?: string,
 ): Promise<{ id: string; name: string }> {
   const existing = await prisma.customer.findFirst({
     where: { businessId, email },
@@ -44,7 +45,7 @@ async function resolveCustomer(
   }
 
   try {
-    const created = await createCustomer(businessId, { name, email })
+    const created = await createCustomer(businessId, { name, email, companyName })
     return { id: created.id, name: created.name }
   } catch (error) {
     if (isAppError(error) && error.code === 'CUSTOMER_EMAIL_EXISTS') {
@@ -83,7 +84,12 @@ export async function createInvoiceBatch(
         throw new AppError(409, 'Invoice number already exists.', 'INVOICE_NUMBER_TAKEN')
       }
 
-      const customer = await resolveCustomer(business.id, invoice.customerName, invoice.customerEmail)
+      const customer = await resolveCustomer(
+        business.id,
+        invoice.customerName,
+        invoice.customerEmail,
+        invoice.companyName,
+      )
       const saved = await createInvoice(business, {
         customerId: customer.id,
         invoiceNumber: invoice.invoiceNumber,
