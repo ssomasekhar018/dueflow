@@ -47,6 +47,8 @@ export const env = {
   publicAppUrl: (optional('PUBLIC_APP_URL') ?? clientOrigins[0] ?? 'http://localhost:5173').replace(/\/$/, ''),
   resendApiKey: optional('RESEND_API_KEY'),
   resendFromEmail: optional('RESEND_FROM_EMAIL'),
+  mcpApiKey: optional('DUEFLOW_MCP_API_KEY'),
+  mcpBusinessId: optional('DUEFLOW_MCP_BUSINESS_ID'),
   reminderPollIntervalMs: Number(process.env.REMINDER_POLL_INTERVAL_MS ?? '60000'),
   reminderMaxRetries: Number(process.env.REMINDER_MAX_RETRIES ?? '3'),
 }

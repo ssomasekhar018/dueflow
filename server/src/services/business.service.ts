@@ -39,6 +39,10 @@ export function findBusinessByOwner(ownerId: string): Promise<Business | null> {
   return prisma.business.findUnique({ where: { ownerId } })
 }
 
+export function findBusinessById(id: string): Promise<Business | null> {
+  return prisma.business.findUnique({ where: { id } })
+}
+
 export async function createBusiness(
   auth: AuthContext,
   input: CreateBusinessInput,
